@@ -1,0 +1,9 @@
+# Copyright 2026 Alex CHANACHEV
+# Données patients locales & profil navigateur (NE JAMAIS PUBLIER)
+neuropsy_data/
+
+# Fichiers intermédiaires de compilation
+res/app.res
+src/embedded_ui.hpp
+*.o
+*.obj
