@@ -30,6 +30,30 @@ Double-cliquez simplement sur **`NeuroPsySuite.exe`** (exécutable natif Windows
 - **Agent Local d'Interprétation (100 % hors-ligne en C++)** : évalue en priorité la validité (TOMM), synthétise les domaines cognitifs, détecte les dissociations sémiologiques (profil CVLT hippocampique vs sous-cortico-frontal, syndrome dysexécutif, hétérogénéité WAIS-5, dissociations fluences/Corsi/FCR), répond aux questions du clinicien en chat et exporte un compte-rendu imprimable/PDF.
 - **Passerelle LLM local optionnelle** : si vous exécutez **Ollama** (`127.0.0.1:11434`) ou **llama.cpp server** (`127.0.0.1:8080`) sur votre PC Windows 11, vous pouvez activer l'enrichissement rédactionnel local depuis l'onglet *Agent Local* sans jamais envoyer de données sur Internet.
 
+## Installer Ollama et déployer Mistral (LLM local optionnel)
+Le moteur expert neuropsychologique C++ fonctionne 100 % hors-ligne dès le lancement. Pour enrichir les synthèses cliniques et le chat interactif avec un **grand modèle de langage (LLM) 100 % local** :
+
+1. **Installer Ollama pour Windows 11** :
+   - Téléchargez l'installeur officiel sur https://ollama.com/download/windows
+   - Ou exécutez dans **PowerShell** :
+     ```powershell
+     winget install Ollama.Ollama
+     ```
+2. **Télécharger et déployer le modèle Mistral** (une seule fois, ~4,4 Go) :
+   ```powershell
+   ollama pull mistral
+   ```
+   *(Alternative plus puissante en français sur PC 16–32 Go RAM / GPU : `ollama pull mistral-nemo` ; alternative ultra-légère : `ollama pull llama3.2:3b`.)*
+3. **Vérifier le démarrage du serveur local** :
+   - Ollama s'exécute automatiquement en arrière-plan sur `http://127.0.0.1:11434` (icône dans la barre des tâches Windows).
+   - Au besoin, démarrez-le manuellement dans PowerShell avec `ollama serve`.
+4. **Activer dans NeuroPsySuite** :
+   - Ouvrez l'onglet **Agent Local d'Interprétation**.
+   - Cliquez sur **« Détecter serveur local »** (le modèle `mistral:latest` est sélectionné automatiquement).
+   - Cochez **« Activer l'enrichissement LLM local »**, puis cliquez sur **« ↻ Régénérer la synthèse »**.
+
+> **Confidentialité :** Les requêtes LLM sont strictement limitées à l'interface locale `127.0.0.1`. Aucune donnée patient ne quitte votre ordinateur.
+
 ## Recompilation depuis les sources C++20
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
