@@ -1,0 +1,97 @@
+LICENCE LOGICIELLE LIBRE À PARTAGE À L'IDENTIQUE (COPYLEFT FORT)
+NeuroPsySuite — Suite Neuropsychologique, Base Normative & Agent Clinique Local
+Copyright 2026 Alex CHANACHEV
+
+Version 1.0 — Inspirée des principes du copyleft fort (type GNU GPLv3)
+
+===============================================================================
+1. OBJET ET DROIT D'AUTEUR
+===============================================================================
+Le présent logiciel (« NeuroPsySuite »), incluant son code source C++20, son
+interface utilisateur, ses scripts de compilation, sa base normative intégrée
+et sa documentation, est protégé par le droit d'auteur :
+
+    Copyright 2026 Alex CHANACHEV — Tous droits d'auteur réservés à l'Auteur.
+
+Cette licence accorde à tout utilisateur les droits ci-dessous, sous réserve du
+strict respect de l'ensemble des conditions exposées dans ce document.
+
+===============================================================================
+2. LIBERTÉS ACCORDÉES
+===============================================================================
+Toute personne physique ou morale recevant une copie du Logiciel est autorisée,
+à titre gratuit et dans le monde entier, à :
+  a) Exécuter et utiliser le Logiciel pour tout usage légal, y compris
+     clinique, académique, de recherche ou professionnel ;
+  b) Étudier le fonctionnement interne du Logiciel et en consulter le code
+     source ;
+  c) Modifier le Logiciel et créer des œuvres dérivées ;
+  d) Redistribuer des copies exactes ou modifiées du Logiciel.
+
+===============================================================================
+3. OBLIGATION DE PARTAGE À L'IDENTIQUE (COPYLEFT FORT)
+===============================================================================
+Toute redistribution du Logiciel, sous forme de code source ou d'exécutable
+compilé (tel que NeuroPsySuite.exe), qu'il soit identique ou modifié, est
+strictement soumise aux conditions cumulatives suivantes :
+  a) Préservation du copyright : conserver de manière intacte et visible la
+     mention « Copyright 2026 Alex CHANACHEV » dans les fichiers sources, les
+     écrans de l'interface et la documentation ;
+  b) Réciprocité (Partage à l'identique) : toute version modifiée, adaptation
+     ou logiciel intégrant tout ou partie du Logiciel doit être distribué sous
+     la présente licence (ou une licence copyleft équivalente compatible) ;
+  c) Accès au code source correspondant : toute distribution d'une version
+     compilée doit être accompagnée du code source complet correspondant et
+     des instructions de compilation, ou d'un accès gratuit permettant de le
+     télécharger sans restriction ;
+  d) Absence de restrictions supplémentaires : il est interdit d'ajouter des
+     verrous techniques, juridiques ou contractuels restreignant les libertés
+     accordées par la présente licence, ou de réincorporer le code dans un
+     logiciel propriétaire fermé sans autorisation écrite de l'Auteur ;
+  e) Traçabilité des modifications : toute modification apportée au Logiciel
+     doit être clairement signalée et datée afin de ne pas être attribuée à
+     l'Auteur d'origine.
+
+===============================================================================
+4. LICENCE COMMERCIALE ALTERNATIVE (DOUBLE LICENCE)
+===============================================================================
+Toute organisation souhaitant intégrer tout ou partie de NeuroPsySuite dans un
+produit propriétaire fermé sans être soumise à l'obligation de publication du
+code source (Section 3) doit obtenir au préalable une licence commerciale écrite
+directement auprès de Alex CHANACHEV.
+
+===============================================================================
+5. AVERTISSEMENT CLINIQUE ET EXCLUSION DE STATUT DE DISPOSITIF MÉDICAL
+===============================================================================
+NeuroPsySuite est un outil logiciel d'aide à la passation, au calcul normatif
+et à la synthèse locale. Il ne constitue PAS un dispositif médical certifié
+(au sens du règlement européen MDR 2017/745, de la LPTh/ODim suisse ou de la
+FDA) et ne remplace en aucun cas :
+  - les matériels et étalonnages officiels soumis à droits d'éditeurs ;
+  - le jugement clinique, le diagnostic et la responsabilité professionnelle
+    d'un neuropsychologue clinicien ou d'un médecin qualifié.
+
+===============================================================================
+6. EXCLUSION DE GARANTIE ET LIMITATION DE RESPONSABILITÉ
+===============================================================================
+Le Logiciel est fourni « EN L'ÉTAT », sans aucune garantie expresse ou
+implicite, incluant notamment l'absence de garantie de qualité marchande,
+d'adéquation à un usage clinique particulier ou d'absence d'erreurs. Dans les
+limites permises par la loi applicable, l'Auteur (Alex CHANACHEV) ne pourra en
+aucun cas être tenu responsable de tout dommage direct, indirect, matériel,
+immatériel ou décision clinique résultant de l'utilisation ou de
+l'impossibilité d'utiliser le Logiciel.
+
+===============================================================================
+7. RÉSILIATION
+===============================================================================
+Tout manquement aux conditions de la présente licence met automatiquement fin
+aux droits qui y sont accordés, sans préjudice des droits des tiers ayant reçu
+des copies conformes.
+
+-------------------------------------------------------------------------------
+Note pratique : Si vous publiez ce projet sur GitHub et souhaitez bénéficier
+d'une reconnaissance juridique standard internationale (SPDX : GPL-3.0-or-later),
+vous pouvez également joindre le texte officiel de la GNU GPLv3 téléchargeable
+directement sur : https://www.gnu.org/licenses/gpl-3.0.txt
+-------------------------------------------------------------------------------
