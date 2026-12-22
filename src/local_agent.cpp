@@ -1,7 +1,14 @@
 // Copyright 2026 Alex CHANACHEV
 #include "local_agent.hpp"
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#endif
 #include <sstream>
 #include <iomanip>
 #include <algorithm>
@@ -107,9 +114,14 @@ static std::vector<DomainSummary> summarize_domains(const PatientProfile& p) {
     return result;
 }
 
-static std::string winhttp_request(const std::wstring& host, int port, const std::wstring& method,
-                                   const std::wstring& path, const std::string& body,
-                                   std::string& err_out) {
+#ifdef _WIN32
+static std::wstring ascii_to_wide(const std::string& s) {
+    return std::wstring(s.begin(), s.end());
+}
+
+static std::string local_http_request(int port, const std::string& method,
+                                      const std::string& path, const std::string& body,
+                                      std::string& err_out) {
     HINTERNET hSession = WinHttpOpen(L"NeuroPsySuite-LocalAgent/1.0",
                                      WINHTTP_ACCESS_TYPE_NO_PROXY,
                                      WINHTTP_NO_PROXY_NAME,
@@ -117,14 +129,16 @@ static std::string winhttp_request(const std::wstring& host, int port, const std
     if (!hSession) { err_out = "Impossible d'initialiser WinHTTP."; return ""; }
     WinHttpSetTimeouts(hSession, 2000, 3000, 15000, 45000);
 
-    HINTERNET hConnect = WinHttpConnect(hSession, host.c_str(), static_cast<INTERNET_PORT>(port), 0);
+    HINTERNET hConnect = WinHttpConnect(hSession, L"127.0.0.1", static_cast<INTERNET_PORT>(port), 0);
     if (!hConnect) {
         WinHttpCloseHandle(hSession);
         err_out = "Serveur LLM local injoignable sur localhost.";
         return "";
     }
 
-    HINTERNET hRequest = WinHttpOpenRequest(hConnect, method.c_str(), path.c_str(),
+    std::wstring wmethod = ascii_to_wide(method);
+    std::wstring wpath = ascii_to_wide(path);
+    HINTERNET hRequest = WinHttpOpenRequest(hConnect, wmethod.c_str(), wpath.c_str(),
                                             nullptr, WINHTTP_NO_REFERER,
                                             WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
     if (!hRequest) {
@@ -166,6 +180,89 @@ static std::string winhttp_request(const std::wstring& host, int port, const std
     WinHttpCloseHandle(hSession);
     return response;
 }
+#else
+static std::string decode_chunked(const std::string& raw) {
+    std::string out;
+    size_t pos = 0;
+    while (pos < raw.size()) {
+        size_t eol = raw.find("\r\n", pos);
+        if (eol == std::string::npos) break;
+        size_t len = 0;
+        try { len = std::stoul(raw.substr(pos, eol - pos), nullptr, 16); } catch (...) { break; }
+        pos = eol + 2;
+        if (len == 0) break;
+        if (pos + len > raw.size()) { out.append(raw.substr(pos)); break; }
+        out.append(raw, pos, len);
+        pos += len + 2;
+    }
+    return out;
+}
+
+static std::string local_http_request(int port, const std::string& method,
+                                      const std::string& path, const std::string& body,
+                                      std::string& err_out) {
+    int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) { err_out = "Impossible d'ouvrir une socket locale."; return ""; }
+
+    struct timeval tv{};
+    tv.tv_sec = 45;
+    tv.tv_usec = 0;
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    tv.tv_sec = 5;
+    ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(port));
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+        ::close(fd);
+        err_out = "Aucune réponse du serveur LLM local (vérifiez qu'Ollama ou llama-server est lancé).";
+        return "";
+    }
+
+    std::ostringstream req;
+    req << method << " " << path << " HTTP/1.1\r\n"
+        << "Host: 127.0.0.1:" << port << "\r\n"
+        << "User-Agent: NeuroPsySuite-LocalAgent/1.0\r\n"
+        << "Connection: close\r\n";
+    if (!body.empty()) {
+        req << "Content-Type: application/json\r\n"
+            << "Content-Length: " << body.size() << "\r\n";
+    }
+    req << "\r\n" << body;
+
+    std::string raw_req = req.str();
+    size_t sent = 0;
+    while (sent < raw_req.size()) {
+        ssize_t n = ::send(fd, raw_req.data() + sent, raw_req.size() - sent, 0);
+        if (n <= 0) { ::close(fd); err_out = "Erreur d'envoi vers le serveur LLM local."; return ""; }
+        sent += static_cast<size_t>(n);
+    }
+
+    std::string raw_resp;
+    char buf[4096];
+    while (true) {
+        ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) break;
+        raw_resp.append(buf, static_cast<size_t>(n));
+    }
+    ::close(fd);
+
+    size_t hdr_end = raw_resp.find("\r\n\r\n");
+    if (hdr_end == std::string::npos) {
+        err_out = "Réponse HTTP locale invalide.";
+        return "";
+    }
+    std::string hdrs = to_lower_ascii(raw_resp.substr(0, hdr_end));
+    std::string payload = raw_resp.substr(hdr_end + 4);
+    if (hdrs.find("transfer-encoding: chunked") != std::string::npos) {
+        return decode_chunked(payload);
+    }
+    return payload;
+}
+#endif
 
 Json LocalAgent::detect_local_llm(const LocalLlmConfig& cfg) const {
     Json res = Json::object();
@@ -175,9 +272,9 @@ Json LocalAgent::detect_local_llm(const LocalLlmConfig& cfg) const {
     res["models"] = Json::array();
 
     std::string err;
-    std::string raw = winhttp_request(L"127.0.0.1", cfg.port, L"GET",
-                                      cfg.mode == "openai_compat" ? L"/v1/models" : L"/api/tags",
-                                      "", err);
+    std::string raw = local_http_request(cfg.port, "GET",
+                                         cfg.mode == "openai_compat" ? "/v1/models" : "/api/tags",
+                                         "", err);
     if (raw.empty()) {
         res["message"] = "Aucun serveur LLM local détecté sur 127.0.0.1:" + std::to_string(cfg.port) +
                          " — le moteur expert neuropsychologique C++ intégré fonctionne 100% hors-ligne.";
@@ -205,7 +302,6 @@ Json LocalAgent::detect_local_llm(const LocalLlmConfig& cfg) const {
 
 std::string LocalAgent::call_local_llm(const std::string& prompt, const LocalLlmConfig& cfg, std::string& err_out) const {
     // Strictly enforce loopback only for privacy & local execution
-    std::wstring host = L"127.0.0.1";
     if (cfg.mode == "openai_compat") {
         Json req = Json::object();
         req["model"] = cfg.model;
@@ -220,7 +316,7 @@ std::string LocalAgent::call_local_llm(const std::string& prompt, const LocalLlm
         msgs.push_back(sys);
         msgs.push_back(usr);
         req["messages"] = msgs;
-        std::string raw = winhttp_request(host, cfg.port, L"POST", L"/v1/chat/completions", req.dump(), err_out);
+        std::string raw = local_http_request(cfg.port, "POST", "/v1/chat/completions", req.dump(), err_out);
         if (raw.empty()) return "";
         Json j = Json::parse(raw);
         if (const Json* ch = j.get("choices"); ch && ch->type == Json::Array && !ch->aval.empty()) {
@@ -233,7 +329,7 @@ std::string LocalAgent::call_local_llm(const std::string& prompt, const LocalLlm
         req["model"] = cfg.model;
         req["prompt"] = prompt;
         req["stream"] = false;
-        std::string raw = winhttp_request(host, cfg.port, L"POST", L"/api/generate", req.dump(), err_out);
+        std::string raw = local_http_request(cfg.port, "POST", "/api/generate", req.dump(), err_out);
         if (raw.empty()) return "";
         Json j = Json::parse(raw);
         std::string out = j.str("response");

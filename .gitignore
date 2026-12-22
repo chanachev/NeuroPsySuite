@@ -3,6 +3,8 @@
 neuropsy_data/
 
 # Fichiers intermédiaires de compilation
+build_macos/
+*.dmg
 res/app.res
 src/embedded_ui.hpp
 *.o

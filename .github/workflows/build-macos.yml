@@ -1,0 +1,52 @@
+# Copyright 2026 Alex CHANACHEV
+name: Build macOS Universal DMG
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag de release GitHub ou attacher le .dmg"
+        required: false
+        default: "v1.0.0"
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'web/**'
+      - 'scripts/build_macos_dmg.sh'
+      - '.github/workflows/build-macos.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-dmg:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build & verify NeuroPsySuite macOS Universal (.app + .dmg)
+        run: |
+          chmod +x scripts/build_macos_dmg.sh
+          ./scripts/build_macos_dmg.sh 1.0.0
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeuroPsySuite-macOS-Universal-DMG
+          path: NeuroPsySuite-v1.0.0-macOS-Universal.dmg
+          retention-days: 30
+
+      - name: Attach DMG to GitHub Release v1.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.release_tag || 'v1.0.0' }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "NeuroPsySuite-v1.0.0-macOS-Universal.dmg" --clobber
+          else
+            gh release create "$TAG" "NeuroPsySuite-v1.0.0-macOS-Universal.dmg" \
+              --title "NeuroPsySuite $TAG (Windows 11 & macOS Universal)" \
+              --notes "Version $TAG incluant l'image macOS Universal (.dmg pour Apple Silicon & Intel)."
+          fi

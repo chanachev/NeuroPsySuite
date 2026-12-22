@@ -12,7 +12,11 @@ namespace nps {
 std::string PatientStore::current_timestamp() {
     std::time_t t = std::time(nullptr);
     std::tm tm_buf{};
+#ifdef _WIN32
     localtime_s(&tm_buf, &t);
+#else
+    localtime_r(&t, &tm_buf);
+#endif
     std::ostringstream oss;
     oss << std::put_time(&tm_buf, "%Y-%m-%d %H:%M");
     return oss.str();

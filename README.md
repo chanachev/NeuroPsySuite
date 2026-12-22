@@ -1,9 +1,17 @@
 # NeuroPsySuite — Batterie Neuropsychologique, Base Normative & Agent Clinique Local (C++20 / Windows 11)
 
 ## Lancement rapide
+
+### Windows 11
 Double-cliquez simplement sur **`NeuroPsySuite.exe`** (exécutable natif Windows 11 64-bit autonome, liaison statique sans DLL tierce).
 
-- L'application démarre son moteur C++20 local sur `127.0.0.1` et ouvre une fenêtre applicative dédiée Windows 11.
+### macOS (Apple Silicon M1/M2/M3/M4 & Intel — Universal `.dmg`)
+1. Téléchargez **`NeuroPsySuite-v1.0.0-macOS-Universal.dmg`** depuis les [Releases GitHub](https://github.com/chanachev/NeuroPsySuite/releases/tag/v1.0.0).
+2. Ouvrez le `.dmg` et glissez **`NeuroPsySuite.app`** dans le dossier **Applications**.
+3. Au premier lancement (application signée localement hors App Store), faites **clic droit → Ouvrir** (ou dans le Terminal : `xattr -cr /Applications/NeuroPsySuite.app`).
+4. Les dossiers patients macOS sont stockés localement dans `~/Library/Application Support/NeuroPsySuite`.
+
+- L'application démarre son moteur C++20 local sur `127.0.0.1` et ouvre une fenêtre applicative dédiée (Edge App Mode sur Windows 11, Cocoa/WKWebView natif sur macOS).
 - Un **dossier patient de démonstration** (*M. Laurent D., 54 ans, NSC 3*) est préchargé au premier lancement afin d'explorer immédiatement le profil cognitif, la courbe de Gauss, la base normative et l'agent local d'interprétation.
 - Les dossiers et calibrations normatives sont enregistrés localement dans le dossier `neuropsy_data/` (confidentialité 100 % hors-ligne).
 

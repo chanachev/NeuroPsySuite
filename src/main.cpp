@@ -1,7 +1,14 @@
 // Copyright 2026 Alex CHANACHEV
+#ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#else
+#include <cstdlib>
+#include <cstring>
+#include <csignal>
+#endif
+
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -15,6 +22,8 @@
 #include "http_server.hpp"
 
 namespace fs = std::filesystem;
+
+#ifdef _WIN32
 
 static std::string wide_to_utf8(const std::wstring& w) {
     if (w.empty()) return "";
@@ -31,7 +40,6 @@ static fs::path resolve_data_dir() {
     std::error_code ec;
     fs::create_directories(localDir, ec);
     if (!ec) {
-        // Test writability
         fs::path probe = localDir / L".write_test";
         FILE* f = _wfopen(probe.c_str(), L"wb");
         if (f) {
@@ -101,7 +109,6 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     }
 
     if (headlessPort >= 0) {
-        // Headless test mode: stay alive until terminated
         while (server.running()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
@@ -136,7 +143,6 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         }
     }
 
-    // Fallback: open in default browser and show clean Windows control dialog
     ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     std::wstring msg = L"NeuroPsySuite est actif en local à l'adresse :\n" + url +
                        L"\n\nCliquez sur OK pour fermer le moteur local NeuroPsySuite lorsque vous avez terminé votre bilan.\n\nCopyright 2026 Alex CHANACHEV";
@@ -144,3 +150,86 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     server.stop();
     return 0;
 }
+
+#else // macOS / POSIX
+
+#ifdef __APPLE__
+namespace nps {
+int run_macos_window(const std::string& url);
+}
+#endif
+
+static volatile std::sig_atomic_t g_stop_signal = 0;
+static void handle_stop_signal(int) { g_stop_signal = 1; }
+
+static fs::path resolve_data_dir_posix() {
+    const char* home = std::getenv("HOME");
+    std::error_code ec;
+    if (home && home[0] != '\0') {
+#ifdef __APPLE__
+        fs::path dir = fs::path(home) / "Library" / "Application Support" / "NeuroPsySuite";
+#else
+        fs::path dir = fs::path(home) / ".local" / "share" / "NeuroPsySuite";
+#endif
+        fs::create_directories(dir, ec);
+        if (!ec) return dir;
+    }
+    fs::path fb = fs::temp_directory_path() / "NeuroPsySuite";
+    fs::create_directories(fb, ec);
+    return fb;
+}
+
+int main(int argc, char** argv) {
+    std::signal(SIGINT, handle_stop_signal);
+    std::signal(SIGTERM, handle_stop_signal);
+
+    int headlessPort = -1;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::strcmp(argv[i], "--headless-port") == 0) {
+            headlessPort = std::atoi(argv[i + 1]);
+        }
+    }
+
+    fs::path dataDir = resolve_data_dir_posix();
+    std::string patientsFile = (dataDir / "patients.json").string();
+    std::string normsFile = (dataDir / "custom_norms.json").string();
+
+    nps::NormativeDB db;
+    db.load_overrides(normsFile);
+
+    nps::PatientStore store(db, patientsFile);
+    store.load();
+
+    nps::LocalAgent agent;
+    nps::HttpServer server(db, store, agent, normsFile);
+
+    int boundPort = server.start(headlessPort > 0 ? headlessPort : 0);
+    if (boundPort <= 0) {
+        std::fprintf(stderr, "NeuroPsySuite: impossible de démarrer le serveur local sur 127.0.0.1.\n");
+        return 1;
+    }
+
+    if (headlessPort >= 0) {
+        while (server.running() && !g_stop_signal) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        }
+        server.stop();
+        return 0;
+    }
+
+    std::string url = "http://127.0.0.1:" + std::to_string(boundPort) + "/";
+#ifdef __APPLE__
+    int rc = nps::run_macos_window(url);
+    server.stop();
+    return rc;
+#else
+    std::fprintf(stdout, "NeuroPsySuite actif sur %s (Ctrl+C pour quitter)\n", url.c_str());
+    while (server.running() && !g_stop_signal) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    server.stop();
+    return 0;
+#endif
+}
+
+#endif

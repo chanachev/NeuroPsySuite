@@ -1,8 +1,24 @@
 // Copyright 2026 Alex CHANACHEV
 #include "http_server.hpp"
 #include "embedded_ui.hpp"
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+using nps_sock_t = SOCKET;
+using nps_socklen_t = int;
+static constexpr nps_sock_t NPS_INVALID_SOCK = INVALID_SOCKET;
+static inline void nps_close_sock(nps_sock_t s) { closesocket(s); }
+#else
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#include <signal.h>
+using nps_sock_t = int;
+using nps_socklen_t = socklen_t;
+static constexpr nps_sock_t NPS_INVALID_SOCK = -1;
+static inline void nps_close_sock(nps_sock_t s) { ::close(s); }
+#endif
 #include <sstream>
 #include <iomanip>
 #include <algorithm>
@@ -75,11 +91,15 @@ HttpServer::~HttpServer() {
 }
 
 int HttpServer::start(int requested_port) {
+#ifdef _WIN32
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return 0;
+#else
+    signal(SIGPIPE, SIG_IGN);
+#endif
 
-    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == INVALID_SOCKET) return 0;
+    nps_sock_t s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == NPS_INVALID_SOCK) return 0;
 
     int opt = 1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&opt), sizeof(opt));
@@ -87,20 +107,20 @@ int HttpServer::start(int requested_port) {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK); // Strictly 127.0.0.1
-    addr.sin_port = htons(static_cast<u_short>(requested_port));
+    addr.sin_port = htons(static_cast<uint16_t>(requested_port));
 
-    if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == SOCKET_ERROR) {
-        closesocket(s);
+    if (::bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+        nps_close_sock(s);
         return 0;
     }
-    if (listen(s, 32) == SOCKET_ERROR) {
-        closesocket(s);
+    if (::listen(s, 32) != 0) {
+        nps_close_sock(s);
         return 0;
     }
 
-    int len = sizeof(addr);
-    if (getsockname(s, reinterpret_cast<sockaddr*>(&addr), &len) == SOCKET_ERROR) {
-        closesocket(s);
+    nps_socklen_t len = sizeof(addr);
+    if (::getsockname(s, reinterpret_cast<sockaddr*>(&addr), &len) != 0) {
+        nps_close_sock(s);
         return 0;
     }
     bound_port_ = ntohs(addr.sin_port);
@@ -112,23 +132,28 @@ int HttpServer::start(int requested_port) {
 
 void HttpServer::stop() {
     if (!running_.exchange(false)) return;
-    SOCKET s = static_cast<SOCKET>(listen_sock_);
-    if (s != INVALID_SOCKET) {
-        closesocket(s);
-        listen_sock_ = static_cast<uintptr_t>(INVALID_SOCKET);
+    nps_sock_t s = static_cast<nps_sock_t>(listen_sock_);
+    if (s != NPS_INVALID_SOCK) {
+#ifndef _WIN32
+        ::shutdown(s, SHUT_RDWR);
+#endif
+        nps_close_sock(s);
+        listen_sock_ = static_cast<uintptr_t>(NPS_INVALID_SOCK);
     }
     if (accept_thread_.joinable()) accept_thread_.join();
+#ifdef _WIN32
     WSACleanup();
+#endif
 }
 
 void HttpServer::accept_loop() {
     while (running_.load()) {
-        SOCKET ls = static_cast<SOCKET>(listen_sock_);
-        if (ls == INVALID_SOCKET) break;
+        nps_sock_t ls = static_cast<nps_sock_t>(listen_sock_);
+        if (ls == NPS_INVALID_SOCK) break;
         sockaddr_in cli{};
-        int clilen = sizeof(cli);
-        SOCKET cs = accept(ls, reinterpret_cast<sockaddr*>(&cli), &clilen);
-        if (cs == INVALID_SOCKET) {
+        nps_socklen_t clilen = sizeof(cli);
+        nps_sock_t cs = ::accept(ls, reinterpret_cast<sockaddr*>(&cli), &clilen);
+        if (cs == NPS_INVALID_SOCK) {
             if (!running_.load()) break;
             continue;
         }
@@ -136,10 +161,10 @@ void HttpServer::accept_loop() {
     }
 }
 
-static bool send_all(SOCKET s, const std::string& data) {
+static bool send_all(nps_sock_t s, const std::string& data) {
     size_t sent = 0;
     while (sent < data.size()) {
-        int n = send(s, data.data() + sent, static_cast<int>(std::min<size_t>(65536, data.size() - sent)), 0);
+        auto n = ::send(s, data.data() + sent, static_cast<int>(std::min<size_t>(65536, data.size() - sent)), 0);
         if (n <= 0) return false;
         sent += static_cast<size_t>(n);
     }
@@ -147,9 +172,16 @@ static bool send_all(SOCKET s, const std::string& data) {
 }
 
 void HttpServer::handle_client(uintptr_t client_sock) {
-    SOCKET s = static_cast<SOCKET>(client_sock);
+    nps_sock_t s = static_cast<nps_sock_t>(client_sock);
+#ifdef _WIN32
     DWORD timeout_ms = 8000;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout_ms), sizeof(timeout_ms));
+#else
+    struct timeval tv{};
+    tv.tv_sec = 8;
+    tv.tv_usec = 0;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+#endif
 
     std::string req;
     req.reserve(4096);
@@ -158,9 +190,9 @@ void HttpServer::handle_client(uintptr_t client_sock) {
     size_t content_length = 0;
 
     while (true) {
-        int n = recv(s, buf, sizeof(buf), 0);
+        auto n = ::recv(s, buf, sizeof(buf), 0);
         if (n <= 0) break;
-        req.append(buf, n);
+        req.append(buf, static_cast<size_t>(n));
         if (header_end == std::string::npos) {
             header_end = req.find("\r\n\r\n");
             if (header_end != std::string::npos) {
@@ -180,7 +212,7 @@ void HttpServer::handle_client(uintptr_t client_sock) {
     }
 
     if (header_end == std::string::npos) {
-        closesocket(s);
+        nps_close_sock(s);
         return;
     }
 
@@ -209,7 +241,7 @@ void HttpServer::handle_client(uintptr_t client_sock) {
     std::string head = resp.str();
     send_all(s, head);
     send_all(s, payload);
-    closesocket(s);
+    nps_close_sock(s);
 }
 
 static LocalLlmConfig parse_llm_cfg(const Json* lj) {
@@ -430,7 +462,7 @@ std::string HttpServer::build_printable_html(const PatientProfile& p) {
       << ".ok{background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-weight:700}"
       << ".noprint{margin-bottom:16px}@media print{.noprint{display:none}}"
       << "</style></head><body>"
-      << "<div class='noprint'><button onclick='window.print()' style='padding:8px 16px;background:#0f766e;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:700'>Imprimer / Enregistrer en PDF (Windows 11)</button></div>"
+      << "<div class='noprint'><button onclick='window.print()' style='padding:8px 16px;background:#0f766e;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:700'>Imprimer / Enregistrer en PDF</button></div>"
       << "<h1>Compte-Rendu de Bilan Neuropsychologique</h1>"
       << "<div style='color:#64748b;font-size:12.5px'>Généré localement par NeuroPsySuite C++20 — Copyright 2026 Alex CHANACHEV</div>"
       << "<div class='meta'><b>Patient :</b> " << html_escape(p.name)
